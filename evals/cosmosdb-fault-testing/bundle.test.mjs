@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import matter from 'gray-matter';
@@ -48,7 +48,7 @@ test('packaged documentation links resolve within the skill', () => {
         for (const match of read(path).matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
             if (/^https?:/.test(match[1])) continue;
             const target = resolve(dirname(resolve(skill, path)), match[1]);
-            assert.ok(target.startsWith(skill + '/'), `${path}: link outside package`);
+            assert.ok(target.startsWith(skill + sep), `${path}: link outside package`);
             assert.ok(readFileSync(target).length, `${path}: missing link ${match[1]}`);
         }
     }

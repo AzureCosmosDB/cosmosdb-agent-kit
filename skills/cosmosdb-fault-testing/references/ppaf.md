@@ -160,6 +160,18 @@ Before attempting Enable, save expanded target values, the matching Disable
 command, deadlines, and recovery ownership. Mark the attempt as potentially
 applied before dispatch; an exception after a PUT does not undo it.
 
+The unmodified bundled script keeps mutation response headers local and does
+not expose operation URLs to an external observer. **Before either mutation,
+validate a response-header capture integration** that makes those URLs available
+in protected memory to the observer and recovery operator for both Enable and
+Disable. The invocation below is conditional on that integration; the snapshot
+alone does not satisfy the observation gate.
+
+If capture is unavailable, obtain separate approval for equivalent REST actions
+that capture response status, headers, and body while preserving the exact
+scope, API version, field casing, and matching recovery path. Otherwise stop
+before Enable. Do not discover the cleanup integration after injecting a fault.
+
 ```powershell
 & $scriptPath @accountScope @faultScope -Enable
 ```
@@ -175,16 +187,47 @@ end-to-end validation.
 Use the [API contract][chaos-api] and verify the deployment's actual responses.
 Capture the service-returned `Location` and `Azure-AsyncOperation` when supplied;
 verify HTTPS, ARM host, target scope, and correlated operation IDs. Never guess
-operation URLs. A body read alone is insufficient without HTTP status/headers:
+operation URLs. A body read alone is insufficient without HTTP status/headers.
 
 The observer must first capture `$operationUrl` directly from the approved
 request's response headers in memory and validate it as above. Do not paste a
 signed URL into a command literal or saved script: shell history can retain it.
+Supply `$armHeaders` from the authorized session in memory (never a token
+literal), and `$requestTimeoutSeconds` as a positive timeout bounded by the
+remaining observation deadline. This PowerShell 7 example performs one GET;
+the supervisor still owns bounded polling and the separate fault-state check.
+Do not enable transcription, debug/verbose HTTP tracing, or dump raw errors
+and response objects containing credentials or signed URLs.
 
 ```powershell
-az rest --method get --url $operationUrl --output json
-if ($LASTEXITCODE -ne 0) { throw 'Operation observation failed; state is unknown.' }
+try {
+    $response = Invoke-WebRequest -Method Get -Uri $operationUrl -Headers $armHeaders `
+        -TimeoutSec $requestTimeoutSeconds -MaximumRedirection 0 -SkipHttpErrorCheck `
+        -Verbose:$false -Debug:$false -ErrorAction Stop
+} catch {
+    throw 'Operation GET failed; state is unknown. Follow the approved observation/recovery policy.'
+}
+$httpStatus = [int]$response.StatusCode
+$retryAfter = $response.Headers['Retry-After']
+try {
+    $operationBody = $response.Content | ConvertFrom-Json -ErrorAction Stop
+} catch {
+    throw 'Operation response is not valid JSON; state is unknown.'
+}
+switch ($httpStatus) {
+    202 { $observation = 'Pending' }
+    200 { $observation = 'EvaluateOperationAndFaultState' }
+    default { throw "Operation GET returned HTTP $httpStatus; state is unknown." }
+}
 ```
+
+Keep these variables private to the observer. For `Pending`, interpret
+`$retryAfter` as delay-seconds or an HTTP date; otherwise use the plan's polling
+interval. Never poll earlier than the server's requested time or sleep past the
+phase deadline: if the next permitted poll exceeds it, follow the deadline
+recovery policy. For HTTP 200, inspect `$operationBody` under the selected
+operation endpoint's contract and correlate the matching fault state before
+declaring success. The label above is not a terminal verdict.
 
 - HTTP 202 from the result URL is pending, including a `Dequeued` body.
   Honor `Retry-After` within approved deadlines; do not resend Enable.
@@ -212,6 +255,11 @@ service chooses affected partitions; one chosen key does not establish coverage.
 ## Disable and recover
 
 After observation or any abort, perform the preapproved matching cleanup:
+
+The bundled invocation below requires the same prevalidated header-capture
+integration. If the plan selected the approved REST path instead, use its
+matching Disable and capture its operation URLs; do not switch to an
+unobservable cleanup path or omit cleanup.
 
 ```powershell
 & $scriptPath @accountScope @faultScope -Disable

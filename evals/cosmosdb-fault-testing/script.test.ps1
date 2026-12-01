@@ -20,10 +20,11 @@ function az {
         throw 'Unexpected Azure CLI invocation.'
     }
 }
-function sleep {
+function Invoke-PpafTestSleep {
     param([int]$Seconds)
     $global:ppafTest_waits.Add($Seconds)
 }
+Set-Alias -Name sleep -Value Invoke-PpafTestSleep -Scope Script
 function Invoke-WebRequest {
     param($ContentType, $Headers, $Method, $Uri, $Body)
     if ($Uri -notin @($global:ppafTest_expectedUri, $global:ppafTest_operationUri)) {
