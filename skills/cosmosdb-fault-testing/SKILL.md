@@ -14,6 +14,13 @@ the test themselves. Load only the selected scenario's reference. Ask for
 missing inputs one question at a time, show a concrete plan, and distinguish
 planning approval from permission to execute cloud actions.
 
+For an initial request with missing inputs, state that execution is blocked,
+explain the relevant cost/disruption risk, and ask the next question. Do not
+demand every input in the first reply. Before proposing execution, summarize
+the complete plan and all remaining gates; information not yet collected is
+unknown, not implicitly approved. When answering a safety question, state the
+applicable controls in the answer rather than only linking to the reference.
+
 ## 1. Select the scenario
 
 | Scenario | When to select | Required resource |
@@ -54,11 +61,22 @@ Explain that fixed provisioned capacity is not billed per request; autoscale
 or separately approved capacity changes may increase charges. Feature pricing
 is separate. Missing request charges are unknown, not zero or an exact bill.
 
-Default to stopping on unhandled workload failure. Continuing after specified
-transient errors requires explicit failed-operation and write-unavailability
-limits and bounded unknown-charge handling. Record every failure without
-silently changing retry settings or replaying an ambiguously committed write.
-Continuation permission is not an availability pass threshold.
+For transient-recovery questions, explicitly cover each of these four decisions
+in the answer, even when the user has already described an error allowance:
+
+- **Continue:** only the explicitly allowed errors, at unchanged rate/retry
+  settings, within failed-operation, write-unavailability, and unknown-charge
+  limits. Otherwise default to stopping on an unhandled failure. Record every
+  error; never blindly replay an ambiguously committed write.
+- **Abort:** correctness or authentication failures, observation loss beyond
+  its approved tolerance, or any exhausted RU/rate/time/failure limit override
+  the transient allowance. Stop traffic and initiate matching recovery.
+- **Availability:** continuation/abort limits are not pass thresholds. Without
+  a separately approved availability target this verdict is inconclusive;
+  any surfaced error fails a requested zero-error criterion despite recovery.
+- **Cleanup:** perform matching fault cleanup on completion and every abort
+  path, including when continuation was approved. Verify disabled state or
+  escalate unresolved cleanup by the deadline; the allowance never waives it.
 
 Obtain explicit approval for scope, workload/cost, fault enable, matching
 cleanup on all exit paths, and deadlines. Require production-disruption
@@ -74,11 +92,28 @@ update policy](references/script-provenance.md). A hash mismatch blocks
 execution; never silently replace a snapshot or bypass security warnings.
 The optional download/update path requires inspection, a recorded revision/hash,
 compatibility review, and explicit approval before running changed code.
+When assessing whether the PPAF script is suitable, include the reference's
+complete **Script suitability summary** in the response even if rejecting the
+requested fault, cloud, or input. Do not stop at the first incompatibility:
+provenance, CLI side effects, completion limits, and recovery remain relevant
+to the user's next attempt.
 
 Verify eligibility and feature enablement separately from fault injection.
-Confirm control-plane, data-plane, and observation permissions independently.
-Verify identity and CLI-context isolation/restoration, and connectivity from
-the actual workload host to every required regional endpoint.
+For access/context questions, use three explicit readiness rows in the answer;
+mark each **verified** only with evidence, otherwise **unverified/blocking**:
+
+| Plane | Required access |
+|-------|-----------------|
+| Control | Fault read, enable, and disable |
+| Data | The exact approved workload operations |
+| Monitoring | Fault/operation state and required service metrics |
+
+An existing data role does not prove monitoring or control access, nor
+authorize role grants. Include all three rows even if the question highlights
+only one permission or the CLI context is already wrong.
+Verify identity and CLI-context isolation/restoration on success, error,
+cancellation, and recovery handoff, plus connectivity from the actual workload
+host to every required regional endpoint. Keep credential caches out of evidence.
 
 Require known inactive state, no pending transition, and exclusive ownership.
 Unknown/active baseline blocks enable by default. Only the narrowly scoped
@@ -89,6 +124,12 @@ Demonstrate an authorized observer for both terminal management operations and
 actual fault state before enable. Save a secret-free recovery record and arrange
 independent recovery after process/host death. Keep signed operation URLs in
 protected transient recovery state, not chat, ordinary logs, or source control.
+For crash/timeout planning, explicitly require a supervisor independent of the
+blocking command to enforce deadlines and initiate abort, a pre-recorded matching
+Disable command, a bounded cleanup retry budget, and a named escalation path.
+The independent recovery operator must retain their own working authentication
+and protected operation records until cleanup is verified. Neither `finally`
+nor killing a local process guarantees removal of a service-side fault.
 Start only the approved workload and confirm a healthy baseline.
 
 ## 4. Execute, observe, and recover

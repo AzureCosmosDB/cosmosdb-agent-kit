@@ -94,6 +94,17 @@ The script has these constraints:
 - Enable and disable each sleep 30 + 900 seconds and print limited operation
   output. Those waits and a zero exit code do not establish completion.
 
+### Script suitability summary
+
+When explaining whether this script can be used, include these three compact
+items even if the proposed fault type, cloud, or input must be rejected:
+
+| Item | Required explanation |
+|------|----------------------|
+| Provenance and scope | Default to bundled revision `84105f271ec042a016f3e69b8911edbfd80fea14`, verify its recorded SHA-256, and never silently replace it with `main`. Explain PPAF-only/public Azure support, JSON input restrictions, and exact field casing. |
+| CLI and completion | Every call, including status, changes the selected subscription and does not explicitly check native CLI failures. Each mutation waits 30 + 900 seconds; elapsed waits and exit codes do not prove completion. |
+| Observation and recovery | Require validated header capture or separately approved equivalent REST actions. REST testing is not running the bundled script. A failed PUT may still apply, so preserve matching cleanup and terminal state verification. |
+
 Use a fresh private CLI directory and dedicated PowerShell session. Replace all
 placeholders with approved values; do not copy credentials from another context.
 
